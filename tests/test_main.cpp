@@ -4,6 +4,7 @@
 #include "prometheus_protocol.hpp"
 #include "river_parser.hpp"
 
+#undef NDEBUG
 #include <cassert>
 #include <chrono>
 #include <httplib.h>
@@ -14,7 +15,7 @@
 using namespace tiny_agent;
 
 void test_river_parser_and_merger() {
-    const std::string cfg1 = R"(
+    const std::string cfg1 = R"river(
 // Base config
 prometheus.exporter.unix "node" { }
 
@@ -44,7 +45,7 @@ prometheus.remote_write "default" {
     }
   }
 }
-)";
+)river";
 
     const std::string cfg2 = R"(
 prometheus.remote_write "default" {

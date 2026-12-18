@@ -1,0 +1,21 @@
+services:
+  tiny-agent:
+    image: ghcr.io/pushkinmazila2/tiny-agent:latest
+    container_name: tiny-agent
+    restart: unless-stopped
+    pid: host
+    ports:
+      - "9100:9100"
+    environment:
+      # Локальный конфиг или удалённый manifest.json (используйте один из вариантов)
+      CONFIG_FILE: /etc/tiny-agent/config.alloy
+      # CONFIG_URL: https://example.com/tiny-agent
+      AGENT_TAGS: LINUX,DOCKER
+      AUTH_TYPE: none
+      # AUTH_TOKEN: ""
+      # AUTH_USER: ""
+      # AUTH_PASS: ""
+      POLL_INTERVAL: "20"
+      METRICS_LISTEN: 0.0.0.0:9100
+    volumes:
+      - ./config.alloy:/etc/tiny-agent/config.alloy:ro

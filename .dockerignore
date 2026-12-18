@@ -1,0 +1,7 @@
+.git
+.github
+build
+build-*
+dist
+tests
+*.md
