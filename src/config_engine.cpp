@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <fstream>
 #include <httplib.h>
 #include <iostream>
@@ -65,6 +66,12 @@ void ControlPlane::register_module(std::unique_ptr<IModule> module) {
 }
 
 std::optional<ResolvedGraph> ControlPlane::load_local_graph() {
+    std::error_code ec;
+    if (std::filesystem::is_directory(cfg_.config_file, ec)) {
+        std::cerr << "[Control] Config path is a directory, not a file: " << cfg_.config_file << "\n";
+        return std::nullopt;
+    }
+
     std::ifstream ifs(cfg_.config_file);
     if (!ifs) {
         std::cerr << "[Control] Cannot open config file: " << cfg_.config_file << "\n";
@@ -74,7 +81,7 @@ std::optional<ResolvedGraph> ControlPlane::load_local_graph() {
     oss << ifs.rdbuf();
     std::string content = oss.str();
 
-    if (content == last_local_content_) {
+    if (last_local_content_ && content == *last_local_content_) {
         return std::nullopt; // Unchanged
     }
 
@@ -214,8 +221,8 @@ bool ControlPlane::sync_once() {
 }
 
 void ControlPlane::run(std::stop_token st) {
-    // If neither config_file nor config_url is specified, still start pull /metrics if listen_addr is set
-    if (cfg_.config_file.empty() && cfg_.config_url.empty() && !cfg_.listen_addr.empty()) {
+    // Always start pull /metrics & /healthz if listen_addr is set
+    if (!cfg_.listen_addr.empty()) {
         ResolvedGraph empty_graph;
         empty_graph.has_metrics = true;
         apply_graph(empty_graph);

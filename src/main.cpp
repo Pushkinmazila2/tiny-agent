@@ -1,5 +1,7 @@
 #include "config_engine.hpp"
 
+#include <httplib.h>
+
 #ifdef MODULE_METRICS_ENABLED
 #include "metrics_module.hpp"
 #endif
@@ -35,7 +37,8 @@ std::vector<std::string> split_tags(const std::string& s) {
 
 void print_help() {
     std::cout << "TinyAgent - lightweight C++20 telemetry agent\n"
-              << "Usage: tiny_agent [options]\n"
+              << "Usage: tiny_agent [status] [options]\n"
+              << "  status                 Check if a running TinyAgent instance is healthy\n"
               << "  --config=<path>        Local .alloy config file (or CONFIG_FILE)\n"
               << "  --config-url=<url>     Remote base URL with manifest.json (or CONFIG_URL)\n"
               << "  --tags=<t1,t2>         Comma-separated host tags (or AGENT_TAGS, default: LINUX)\n"
@@ -53,9 +56,48 @@ std::string env_or(const char* name, const std::string& def = "") {
     return v ? std::string(v) : def;
 }
 
+int check_status(const std::string& listen_addr) {
+    if (listen_addr.empty()) {
+        std::cerr << "TinyAgent HTTP endpoint is disabled (empty listen address).\n";
+        return 1;
+    }
+    std::string host = "127.0.0.1";
+    int port = 9100;
+    auto colon = listen_addr.rfind(':');
+    if (colon != std::string::npos) {
+        std::string h = listen_addr.substr(0, colon);
+        if (!h.empty() && h != "0.0.0.0" && h != "::") {
+            host = h;
+        }
+        try {
+            port = std::stoi(listen_addr.substr(colon + 1));
+        } catch (...) {
+            std::cerr << "Invalid listen address: " << listen_addr << "\n";
+            return 1;
+        }
+    }
+
+    httplib::Client cli(host, port);
+    cli.set_connection_timeout(2, 0);
+    cli.set_read_timeout(2, 0);
+    if (auto res = cli.Get("/healthz")) {
+        if (res->status == 200) {
+            std::cout << "TinyAgent is running (http://" << host << ":" << port
+                      << "/healthz -> " << res->status << " " << res->body << ")\n";
+            return 0;
+        }
+        std::cerr << "TinyAgent returned HTTP " << res->status << " on "
+                  << host << ":" << port << "\n";
+        return 1;
+    }
+    std::cerr << "TinyAgent is not responding on " << host << ":" << port << "\n";
+    return 1;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
+    std::cout << std::unitbuf;
     std::signal(SIGINT, signal_handler);
     std::signal(SIGTERM, signal_handler);
 
@@ -70,11 +112,14 @@ int main(int argc, char* argv[]) {
     if (auto iv = env_or("POLL_INTERVAL"); !iv.empty()) cfg.poll_interval_sec = std::stoi(iv);
     if (const char* ml = std::getenv("METRICS_LISTEN")) cfg.listen_addr = ml;
 
+    bool show_status = false;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--help" || arg == "-h") {
             print_help();
             return 0;
+        } else if (arg == "status" || arg == "--status") {
+            show_status = true;
         } else if (arg.rfind("--config=", 0) == 0) {
             cfg.config_file = arg.substr(9);
         } else if (arg.rfind("--config-url=", 0) == 0) {
@@ -94,6 +139,10 @@ int main(int argc, char* argv[]) {
         } else if (arg.rfind("--listen=", 0) == 0) {
             cfg.listen_addr = arg.substr(9);
         }
+    }
+
+    if (show_status) {
+        return check_status(cfg.listen_addr);
     }
 
     tiny_agent::ControlPlane control(cfg);

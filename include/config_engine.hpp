@@ -4,6 +4,7 @@
 #include "river_parser.hpp"
 
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <unordered_map>
@@ -52,7 +53,7 @@ private:
     std::vector<std::unique_ptr<IModule>> extra_modules_;
 
     std::string manifest_etag_;
-    std::string last_local_content_;
+    std::optional<std::string> last_local_content_;
     std::unordered_map<std::string, std::pair<std::string, std::string>> alloy_cache_; // file -> {sha256, content}
 
     std::optional<ResolvedGraph> load_local_graph();
