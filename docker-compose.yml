@@ -7,8 +7,7 @@ services:
     ports:
       - "9100:9100"
     environment:
-      # Локальный конфиг или удалённый manifest.json (раскомментируйте нужный вариант)
-      # CONFIG_FILE: /etc/tiny-agent/config.alloy
+      CONFIG_FILE: /etc/tiny-agent/config.alloy
       # CONFIG_URL: https://example.com/tiny-agent
       AGENT_TAGS: LINUX,DOCKER
       AUTH_TYPE: none
@@ -17,6 +16,46 @@ services:
       # AUTH_PASS: ""
       POLL_INTERVAL: "20"
       METRICS_LISTEN: 0.0.0.0:9100
-    # Перед раскомментированием убедитесь, что файл ./config.alloy существует на хосте
-    # volumes:
-    #   - ./config.alloy:/etc/tiny-agent/config.alloy:ro
+      # Учетные данные Grafana Cloud
+      GCLOUD_PROM_URL: ${GCLOUD_PROM_URL:-}
+      GCLOUD_RW_USER: ${GCLOUD_RW_USER:-}
+      GCLOUD_RW_API_KEY: ${GCLOUD_RW_API_KEY:-}
+      GCLOUD_LOKI_URL: ${GCLOUD_LOKI_URL:-}
+      GCLOUD_LOKI_USER: ${GCLOUD_LOKI_USER:-}
+    configs:
+      - source: tiny_agent_config
+        target: /etc/tiny-agent/config.alloy
+
+configs:
+  tiny_agent_config:
+    content: |
+      // 1. Системные метрики Linux (CPU, RAM, LoadAvg, сеть, диски)
+      prometheus.exporter.unix "node" { }
+
+      prometheus.scrape "linux" {
+        job_name        = "linux"
+        targets         = prometheus.exporter.unix.node.targets
+        forward_to      = [prometheus.remote_write.default.receiver]
+        scrape_interval = "15s"
+      }
+
+      // 2. Метрики Docker-демона (раскомментируйте, если включён metrics-addr в daemon.json или запущен cAdvisor)
+      // prometheus.scrape "docker" {
+      //   job_name        = "docker"
+      //   targets         = [{"__address__" = "host.docker.internal:9323"}]
+      //   forward_to      = [prometheus.remote_write.default.receiver]
+      //   scrape_interval = "15s"
+      // }
+
+      // 3. Отправка в Grafana Cloud Prometheus (или любой другой Remote Write)
+      // Переменные GCLOUD_PROM_URL, GCLOUD_RW_USER, GCLOUD_RW_API_KEY подхватываются через sys.env(...)
+      // Если GCLOUD_PROM_URL пустой, remote_write отключён и агент работает только в режиме Pull (:9100/metrics)
+      prometheus.remote_write "default" {
+        endpoint {
+          url = sys.env("GCLOUD_PROM_URL")
+          basic_auth {
+            username = sys.env("GCLOUD_RW_USER")
+            password = sys.env("GCLOUD_RW_API_KEY")
+          }
+        }
+      }

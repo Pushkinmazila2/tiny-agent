@@ -134,13 +134,15 @@ cmake --build build-debug -j$(nproc)
 
 | Переменная ENV | Флаг CLI | По умолчанию | Описание |
 | :--- | :--- | :--- | :--- |
-| `CONFIG_URL` | `--config-url=` | `http://127.0.0.1:8080` | Базовый URL папки, где лежит `manifest.json` |
+| `CONFIG_FILE` | `--config=` | `""` | Путь к локальному `.alloy` файлу |
+| `CONFIG_URL` | `--config-url=` | `""` | Базовый URL папки, где лежит `manifest.json` |
 | `AGENT_TAGS` | `--tags=` | `LINUX` | Теги текущего хоста через запятую |
 | `AUTH_TYPE` | `--auth-type=` | `none` | Тип авторизации: `none`, `bearer`, `basic` |
 | `AUTH_TOKEN` | `--auth-token=` | `""` | Токен для `bearer` (например, GitHub PAT) |
 | `AUTH_USER` | `--auth-user=` | `""` | Логин для `basic` авторизации |
 | `AUTH_PASS` | `--auth-pass=` | `""` | Пароль для `basic` авторизации |
 | `POLL_INTERVAL` | `--interval=` | `20` | Интервал проверки обновлений (в секундах) |
+| `METRICS_LISTEN` | `--listen=` | `0.0.0.0:9100` | Адрес HTTP-сервера `/metrics` и `/healthz` (пусто — отключить) |
 
 ### Примеры запуска
 
@@ -229,3 +231,82 @@ url = "http://loki:3100/loki/api/v1/push"
 }
 }
 ```
+
+---
+
+## 🔌 Подключение к серверу
+
+### Вариант 1: Через Docker Compose (рекомендуемый)
+
+1. Скачайте [`docker-compose.yml`](docker-compose.yml) на целевой сервер (или создайте его вручную):
+   ```yaml
+   services:
+     tiny-agent:
+       image: ghcr.io/pushkinmazila2/tiny-agent:latest
+       container_name: tiny-agent
+       restart: unless-stopped
+       pid: host
+       ports:
+         - "9100:9100"
+       environment:
+         AGENT_TAGS: LINUX,DOCKER
+         METRICS_LISTEN: 0.0.0.0:9100
+   ```
+2. Запустите контейнер:
+   ```bash
+   docker compose up -d
+   ```
+3. Проверьте состояние и отдачу метрик:
+   ```bash
+   docker exec tiny-agent /usr/local/bin/tiny_agent status
+   curl -s http://localhost:9100/healthz
+   curl -s http://localhost:9100/metrics | head -n 20
+   ```
+
+> **Совет:** если нужно собирать метрики или логи с локальных сервисов на хосте (например, `localhost:8080`), добавьте `network_mode: host` вместо секции `ports`.
+
+### Вариант 2: Бинарник из GitHub Releases (без Docker)
+
+1. Скачайте архив последнего релиза со страницы **Releases** (`tiny_agent-<tag>-linux-amd64.tar.gz`) и распакуйте:
+   ```bash
+   tar -xzf tiny_agent-v*-linux-amd64.tar.gz
+   sudo mv tiny_agent /usr/local/bin/tiny_agent
+   sudo chmod +x /usr/local/bin/tiny_agent
+   ```
+2. Запустите напрямую или через `systemd`:
+   ```ini
+   # /etc/systemd/system/tiny-agent.service
+   [Unit]
+   Description=TinyAgent Telemetry Agent
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   ExecStart=/usr/local/bin/tiny_agent --listen=0.0.0.0:9100
+   Restart=always
+   RestartSec=5
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now tiny-agent
+   /usr/local/bin/tiny_agent status
+   ```
+
+### Как подключить к системе мониторинга
+
+#### Pull-модель (Prometheus / VictoriaMetrics забирает метрики с агента)
+По умолчанию агент отдаёт системные метрики Linux на порту `9100` (`/metrics`). Добавьте сервер в `scrape_configs` на стороне Prometheus или `vmagent`:
+```yaml
+scrape_configs:
+  - job_name: "tiny-agent"
+    static_configs:
+      - targets: ["<IP_СЕРВЕРА>:9100"]
+```
+
+#### Push-модель (агент сам отправляет метрики по `remote_write`)
+1. Создайте на сервере файл `config.alloy` (см. пример `linux-base.alloy` выше) с адресом вашего VictoriaMetrics / Prometheus Remote Write.
+2. Подключите его в `docker-compose.yml` (раскомментируйте `CONFIG_FILE` и `volumes`, убедившись, что файл `./config.alloy` уже создан) или передайте флаг `--config=/etc/tiny-agent/config.alloy`.
+3. Либо укажите `CONFIG_URL` на репозиторий с `manifest.json` для централизованного управления конфигурациями по тегам `AGENT_TAGS`.
