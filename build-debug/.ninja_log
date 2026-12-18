@@ -1,0 +1,4 @@
+# ninja log v5
+1	15347	1797603929675861352	CMakeFiles/tiny_agent_core.dir/src/prometheus_protocol.cpp.o	f225da55362e253c
+1	20715	1797603935019959689	CMakeFiles/tiny_agent_core.dir/src/river_parser.cpp.o	2be4a050dcb81988
+15348	27532	1797603941868085709	CMakeFiles/tiny_agent_core.dir/src/linux_metrics.cpp.o	ee4b13035f7d1424

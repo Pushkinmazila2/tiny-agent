@@ -1,0 +1,17 @@
+/workspace/tiny-agent/build-debug/CMakeFiles/tiny_agent_core.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/tiny_agent.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/tiny_agent_tests.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/test.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/edit_cache.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/rebuild_cache.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/list_install_components.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/install.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/install/local.dir
+/workspace/tiny-agent/build-debug/CMakeFiles/install/strip.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-build/CMakeFiles/test.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-build/CMakeFiles/edit_cache.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-build/CMakeFiles/rebuild_cache.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-build/CMakeFiles/list_install_components.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-build/CMakeFiles/install.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-build/CMakeFiles/install/local.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-build/CMakeFiles/install/strip.dir

@@ -1,0 +1,3 @@
+/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/CMakeFiles/httplib-populate.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/CMakeFiles/edit_cache.dir
+/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/CMakeFiles/rebuild_cache.dir

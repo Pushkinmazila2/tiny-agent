@@ -1,0 +1,21 @@
+# ninja log v5
+1	27	1797603905943424700	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-mkdir	4994a9efba398d36
+1	27	1797603905943424700	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-mkdir	4994a9efba398d36
+27	8169	1797603914083574460	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-download	9fe5c84db90eb923
+27	8169	1797603914083574460	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-download	9fe5c84db90eb923
+8170	8193	0	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-update	2e6b65b2e24818d9
+8170	8193	0	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-update	2e6b65b2e24818d9
+8193	8216	1797603914131575343	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-patch	f72af0f6aecb199c
+8193	8216	1797603914131575343	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-patch	f72af0f6aecb199c
+8216	8241	1797603914155575785	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-configure	ac71baf490f7629c
+8216	8241	1797603914155575785	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-configure	ac71baf490f7629c
+8241	8266	1797603914183576300	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-build	db99ef90e66ef365
+8241	8266	1797603914183576300	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-build	db99ef90e66ef365
+8266	8286	1797603914203576668	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-install	f1a0935a25bb4136
+8266	8286	1797603914203576668	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-install	f1a0935a25bb4136
+8286	8311	1797603914227577110	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-test	3f9d99eabd776d30
+8286	8311	1797603914227577110	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-test	3f9d99eabd776d30
+8311	8350	1797603914263577772	CMakeFiles/httplib-populate-complete	462cf4e9b97b2598
+8311	8350	1797603914263577772	httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-done	462cf4e9b97b2598
+8311	8350	1797603914263577772	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/CMakeFiles/httplib-populate-complete	462cf4e9b97b2598
+8311	8350	1797603914263577772	/workspace/tiny-agent/build-debug/_deps/httplib-subbuild/httplib-populate-prefix/src/httplib-populate-stamp/httplib-populate-done	462cf4e9b97b2598
