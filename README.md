@@ -1,58 +1,78 @@
-# tiny-agent
-tiny-agent
 # TinyAgent ⚡
 
-Сверхлегкий модульный агент телеметрии (метрики, логи, трейсы) для Linux на современном **C++20**, построенный по принципам **GitOps** и **Serverless Control Plane**.
+Сверхлегкий модульный агент телеметрии (метрики, логи, трейсы) для Linux на современном **C++20**, полностью совместимый с форматом конфигураций **Grafana Alloy (River)** и построенный по принципам **GitOps / Zero-Backend Control Plane**.
 
-Агент создан как минималистичная альтернатива тяжелым комбайнам (вроде Grafana Alloy / OpenTelemetry Collector): он не требует центрального управляющего бэкенда, потребляет **5–15 МБ RAM**, не имеет пауз сборщика мусора и сам собирает свою конфигурацию из статических файлов по тегам окружения.
+Агент создан как drop-in замена оригинальному Grafana Alloy на серверах, где критично потребление ресурсов: он не требует центрального бэкенда, укладывается в **5–15 МБ RAM**, не имеет пауз сборщика мусора и сам собирает свой пайплайн из `.alloy` файлов по тегам окружения.
 
 ---
 
 ## ✨ Ключевые особенности
 
-* **Zero Backend Control Plane:** Конфигурации могут лежать где угодно — в приватном/публичном репозитории GitHub, S3-бакете или на обычном Nginx/Caddy.
-* **Tag-Based Config Discovery:** Агент читает свои теги из переменных окружения (`AGENT_TAGS="LINUX,DOCKER,PROD"`), фильтрует общий индекс `manifest.json`, скачивает только подходящие куски конфигов и склеивает их по приоритетам (`DeepMerge`).
-* **Динамический жизненный цикл модулей:** На основе итогового склеенного JSON-конфига ядро само решает, какие модули (`metrics`, `logs`, `traces`) должны работать прямо сейчас, а какие нужно остановить и выгрузить из памяти.
-* **Модульная компиляция (CMake):** Ненужные модули можно полностью исключить на этапе сборки флагами `-DENABLE_LOGS=OFF`, получив минимальный бинарный файл.
-* **Минимальный оверхед на сеть и CPU:** Поддержка `ETag` / `If-None-Match` (`304 Not Modified`) для проверки обновлений манифеста и локальное кэширование файлов конфигов по `SHA-256`.
+* **Обратная совместимость с Grafana Alloy:** Использует нативный декларативный синтаксис `.alloy` (блоки `prometheus.*`, `loki.*`, `otelcol.*` и связи `forward_to`). Вы можете брать готовые конфиги от Alloy или рисовать графы в официальном визуальном редакторе Grafana Alloy Configurator.
+* **Zero Backend Control Plane:** Конфигурации хранятся на любом статическом хостинге — в приватном/публичном репозитории GitHub, S3-бакете или на обычном Nginx/Caddy.
+* **Tag-Based Config Discovery:** Агент читает свои теги из окружения (`AGENT_TAGS="LINUX,DOCKER,PROD"`), фильтрует индексный файл `manifest.json`, скачивает только подходящие `.alloy` модули и объединяет их с учетом приоритетов.
+* **Динамическое управление модулями:** Встроенный River-парсер строит граф зависимостей (`forward_to`). Ядро само определяет, какие подсистемы (`metrics`, `logs`, `traces`) задействованы в графе, и запускает только нужные C++ модули.
+* **Модульная компиляция (CMake):** Ненужные подсистемы можно полностью исключить на этапе сборки флагами `-DENABLE_LOGS=OFF` для максимальной экономии памяти и размера бинарника.
+* **Минимальный сетевой оверхед:** Поддержка `ETag` / `If-None-Match` (`304 Not Modified`) для проверки изменений манифеста и локальное кэширование `.alloy` файлов по `SHA-256`.
 
 ---
 
 ## 🏗 Архитектура
 
-Система разделена на **Ядро управления (`ControlPlane`)** и **Независимые рабочие модули (`IModule`)**.
+Система разделена на **Ядро управления (`ControlPlane`)**, **River-движок (`RiverParser` + `GraphResolver`)** и **Независимые рабочие модули (`IModule`)**.
 
 ```text
-+-------------------------------------------------------------------+
++-----------------------------------------------------------------------+
 
-|                    Static Hosting (GitHub / S3 / Nginx)           |
-|  [manifest.json]   [linux-base.json]   [docker.json]   [prod.json]|
-+---------------------------------+---------------------------------+
-                                  | HTTPS (Bearer / Basic + ETag)
-                                  v
-+-------------------------------------------------------------------+
+|                Static Hosting (GitHub / S3 / Nginx)                   |
+|  [manifest.json]   [linux-base.alloy]   [docker.alloy]   [prod.alloy] |
++-----------------------------------+-----------------------------------+
+                                    | HTTPS (Bearer / Basic + ETag)
+                                    v
++-----------------------------------------------------------------------+
 
-|                        TinyAgent (C++20)                          |
-|                                                                   |
-|  1. HttpFetcher ──► Скачивает manifest.json (кэш по ETag)         |
-|         │                                                         |
-|  2. TagMatcher  ──► Фильтрует по AGENT_TAGS и сортирует по        |
-|         │           priority                                      |
-|  3. DeepMerger  ──► Скачивает нужные файлы (кэш по SHA-256) и     |
-|         │           склеивает в единый Effective Config           |
-|         ▼                                                         |
-|  4. ControlPlane (Диспетчер модулей)                              |
-|         ├──► [MetricsModule] (активен, если есть секция "metrics")|
-|         ├──► [LogsModule]    (активен, если есть секция "logs")   |
-|         └──► [TracesModule]  (остановлен, если секции нет)        |
-+-------------------------------------------------------------------+
+|                         TinyAgent (C++20)                             |
+|                                                                       |
+|  1. HttpFetcher   ──► Качает manifest.json (кэш по ETag)              |
+|         │                                                             |
+|  2. TagMatcher    ──► Фильтрует по AGENT_TAGS и сортирует по priority |
+|         │                                                             |
+|  3. RiverMerger   ──► Скачивает .alloy файлы (кэш по SHA-256) и       |
+|         │             объединяет AST (переопределение по priority)    |
+|  4. GraphResolver ──► Разрешает ссылки forward_to и targets           |
+|         ▼                                                             |
+|  5. ControlPlane (Диспетчер модулей)                                  |
+|         ├──► [MetricsModule] (если в графе есть prometheus.*)         |
+|         ├──► [LogsModule]    (если в графе есть loki.*)               |
+|         └──► [TracesModule]  (если в графе есть otelcol.*)            |
++-----------------------------------------------------------------------+
 ```
 
-### Как работает склейка конфигов (`DeepMerge`)
-1. Агент получает список подходящих файлов и сортирует их по возрастанию поля `priority`.
-2. **Объекты (`{}`):** рекурсивно объединяются; при совпадении ключей побеждает файл с более высоким `priority`.
-3. **Массивы (`[]`):** объединяются с дедупликацией (например, пути к лог-файлам из разных конфигов складываются в единый список).
-4. **Примитивы:** перезаписываются более приоритетным значением.
+### Как объединяются `.alloy` файлы (`RiverMerger`)
+1. Подходящие по тегам `.alloy` файлы скачиваются и парсятся в абстрактное синтаксическое дерево (AST).
+2. Файлы применяются в порядке возрастания `priority`.
+3. Если два файла объявляют компонент с одинаковым типом и меткой (например, `prometheus.remote_write "default"`), блок из файла с более высоким `priority` перезаписывает предыдущий. Уникальные блоки просто добавляются в общий граф.
+
+---
+
+## 🧩 Поддерживаемые компоненты Grafana Alloy
+
+Агент поддерживает базовый набор компонентов, покрывающий 90% задач мониторинга без раздувания кодовой базы:
+
+* **Метрики (`MetricsModule`):**
+  * `prometheus.exporter.unix` — сбор системных метрик Linux напрямую из `/proc` и `/sys` (CPU, RAM, LoadAvg, сеть, диски).
+  * `prometheus.scrape` — опрос локальных и удаленных HTTP-экспортеров.
+  * `prometheus.relabel` — фильтрация и модификация лейблов.
+  * `prometheus.remote_write` — отправка батчей со сжатием Snappy/Zstd.
+* **Логи (`LogsModule`):**
+  * `local.file_match` — поиск лог-файлов по маске (`glob`).
+  * `loki.source.file` — чтение файлов через Linux `inotify` с сохранением позиции (`positions.yaml`).
+  * `loki.source.docker` — чтение логов контейнеров через Docker Socket.
+  * `loki.process` — базовые стадии фильтрации (`stage.drop`, `stage.regex`, `stage.labels`).
+  * `loki.write` — батчевая отправка логов в Loki / VictoriaLogs.
+* **Трейсы и OTLP (`TracesModule`):**
+  * `otelcol.receiver.otlp` — прием метрик, логов и трейсов по HTTP/gRPC.
+  * `otelcol.exporter.otlphttp` — пересылка в Tempo / Jaeger / ClickHouse.
 
 ---
 
@@ -63,13 +83,16 @@ tiny-agent/
 ├── CMakeLists.txt             # Конфигурация сборки и флаги включения модулей
 ├── include/
 │   ├── i_module.hpp           # Базовый интерфейс IModule (start, stop, reload_if_changed)
-│   └── config_engine.hpp      # Заголовки HttpFetcher, TagMatcher, DeepMerger, ControlPlane
+│   ├── config_engine.hpp      # HttpFetcher, TagMatcher, ControlPlane
+│   └── river_parser.hpp       # Лексер, AST-парсер синтаксиса .alloy и GraphResolver
 ├── src/
 │   ├── main.cpp               # Точка входа, парсинг CLI-флагов и ENV, обработка сигналов
-│   └── config_engine.cpp      # Реализация загрузки, кэширования, фильтрации и склейки
+│   ├── config_engine.cpp      # Загрузка, кэширование и диспетчеризация модулей
+│   └── river_parser.cpp       # Разбор River HCL и связывание блоков по forward_to
 └── modules/
-    ├── metrics_module.hpp     # Сбор системных метрик Linux (/proc)
-    └── logs_module.hpp        # Чтение лог-файлов (inotify / offset)
+    ├── metrics_module.hpp     # Исполнитель пайплайнов prometheus.*
+    ├── logs_module.hpp        # Исполнитель пайплайнов loki.*
+    └── traces_module.hpp      # Исполнитель пайплайнов otelcol.*
 ```
 
 ---
@@ -81,7 +104,7 @@ tiny-agent/
 * **CMake** 3.20+
 * **OpenSSL** (`libssl-dev` в Ubuntu/Debian)
 
-*(Зависимости `nlohmann/json` и `cpp-httplib` подтягиваются автоматически через CMake `FetchContent`)*
+*(Зависимости `nlohmann/json` для парсинга манифеста и `cpp-httplib` подтягиваются автоматически через CMake `FetchContent`)*
 
 ### Команды сборки
 ```bash
@@ -92,13 +115,13 @@ cmake -B build \
   -DENABLE_LOGS=ON \
   -DENABLE_TRACES=OFF
 
-cmake --build build -j\$(nproc)
+cmake --build build -j$(nproc)
 ```
 
-Для разработки и отлова утечек памяти доступна Debug-сборка с включенными `AddressSanitizer` и `UndefinedBehaviorSanitizer`:
+Для разработки и отлова утечек памяти доступна Debug-сборка с `AddressSanitizer` и `UndefinedBehaviorSanitizer`:
 ```bash
 cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-debug -j\$(nproc)
+cmake --build build-debug -j$(nproc)
 ```
 
 ---
@@ -143,78 +166,66 @@ AGENT_TAGS="LINUX,DOCKER,PROD" \
 
 ---
 
-## 📄 Формат файлов конфигурации
+## 📄 Пример конфигурации в репозитории
 
 ### 1. Индексный файл `manifest.json`
-Описывает доступные фрагменты конфигураций и правила их применения:
+Описывает доступные `.alloy` файлы и правила их сопоставления с тегами агента:
 
 ```json
 {
+  "poll_interval_sec": 20,
   "configs": [
     {
-      "file": "linux-base.json",
+      "file": "linux-base.alloy",
       "tags": ["LINUX"],
       "match": "all",
       "priority": 10,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb924"
     },
     {
-      "file": "docker-logs.json",
+      "file": "docker-logs.alloy",
       "tags": ["LINUX", "DOCKER"],
       "match": "all",
       "priority": 20,
       "sha256": "8f434346648f6b96df89dda901c5176b"
-    },
-    {
-      "file": "alert-nodes.json",
-      "tags": ["PROD", "STAGING"],
-      "match": "any",
-      "priority": 30,
-      "sha256": "2c26b46b68ffc68ff99b453c1d304134"
     }
   ]
 }
 ```
-* `match`: `"all"` — у агента должны присутствовать **все** указанные теги; `"any"` — достаточно **любого** одного тега.
-* `priority`: порядок наложения (меньше → раньше, больше → перезаписывает предыдущие).
-* `sha256`: версия/хэш файла для локального кэширования без повторного скачивания.
 
-### 2. Фрагменты конфигов (`linux-base.json` и `docker-logs.json`)
+### 2. Базовый конфиг метрик (`linux-base.alloy`)
+```hcl
+prometheus.exporter.unix "node" { }
 
-**`linux-base.json`:**
-```json
-{
-  "poll_interval_sec": 15,
-  "metrics": {
-    "enabled": true,
-    "scrape_interval_sec": 10,
-    "push_url": "http://victoria-metrics:8428/api/v1/write"
+prometheus.scrape "system" {
+  targets         = prometheus.exporter.unix.node.targets
+  forward_to      = [prometheus.remote_write.default.receiver]
+  scrape_interval = "15s"
+}
+
+prometheus.remote_write "default" {
+  endpoint {
+    url = "http://victoria-metrics:8428/api/v1/write"
   }
 }
 ```
 
-**`docker-logs.json`:**
-```json
-{
-  "metrics": {
-    "scrape_interval_sec": 5
-  },
-  "logs": {
-    "enabled": true,
-    "paths": ["/var/lib/docker/containers/*/*-json.log"],
-    "push_url": "http://loki:3100/loki/api/v1/push"
-  }
+### 3. Модуль логов для контейнеров (`docker-logs.alloy`)
+Подключится автоматически только на хостах с тегами `LINUX` и `DOCKER`, запустив `LogsModule`:
+
+```hcl
+local.file_match "containers" {
+  path_targets = [{"__path__" = "/var/lib/docker/containers/*/*-json.log"}]
+}
+
+loki.source.file "docker" {
+  targets    = local.file_match.containers.targets
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+endpoint {
+url = "http://loki:3100/loki/api/v1/push"
+}
 }
 ```
-
----
-
-## 🗺 Roadmap
-
-- [x] Ядро `ControlPlane` с опросом статических серверов и кэшированием по `ETag` / `SHA-256`
-- [x] Фильтрация конфигов по тегам (`TagMatcher`) и глубокая склейка (`DeepMerger`)
-- [x] Модульная архитектура на базе `IModule` и `std::jthread`
-- [ ] Потокобезопасный `RingBuffer` фиксированного размера с защитой от OOM (Backpressure)
-- [ ] Фоновый батч-отправщик со сжатием `zstd` / `snappy`
-- [ ] Полноценный сборщик логов на базе Linux `inotify` + сохранение `offset` на диск
-- [ ] Однофайловый Web-редактор графов (`editor.html`) для визуальной сборки конфигов и генерации `manifest.json`
